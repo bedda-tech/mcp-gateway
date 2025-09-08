@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { AuthMiddleware, AuthRequest } from '../middleware/auth.middleware';
 import { RouterService } from '../services/router.service';
+import { LLMService } from '../services/llm.service';
 import { z } from 'zod';
 
 const LLMRequestSchema = z.object({
@@ -24,7 +25,8 @@ export class LLMApi {
 
   constructor(
     private authMiddleware: AuthMiddleware,
-    private routerService: RouterService
+    private routerService: RouterService,
+    private llmService?: LLMService
   ) {
     this.router = Router();
     this.setupRoutes();
@@ -66,10 +68,10 @@ export class LLMApi {
       
       // Convert LLM request to MCP format
       const mcpRequest = {
-        method: 'llm.complete',
+        method: 'chat/completions',
         params: {
           messages: body.messages,
-          model: body.model || 'default',
+          model: body.model || 'mock-gpt-3.5',
           temperature: body.temperature,
           max_tokens: body.max_tokens,
           tools: body.tools
@@ -89,7 +91,7 @@ export class LLMApi {
         });
 
         // Handle streaming response
-        const response = await this.routerService.route(mcpRequest, 'llm.*');
+        const response = await this.routerService.route(mcpRequest);
         
         // Stream chunks
         if (response.result?.chunks) {
@@ -102,23 +104,23 @@ export class LLMApi {
         res.end();
       } else {
         // Non-streaming response
-        const response = await this.routerService.route(mcpRequest, 'llm.*');
+        const response = await this.routerService.route(mcpRequest);
         
         // Format as OpenAI-compatible response
-        const formattedResponse = {
+        const formattedResponse = response.result || {
           id: `chatcmpl-${Date.now()}`,
           object: 'chat.completion',
           created: Math.floor(Date.now() / 1000),
           model: body.model || 'mcp-gateway',
           choices: [{
             index: 0,
-            message: response.result?.message || {
+            message: {
               role: 'assistant',
-              content: response.result?.content || ''
+              content: response.result?.content || 'No response'
             },
             finish_reason: 'stop'
           }],
-          usage: response.result?.usage || {
+          usage: {
             prompt_tokens: 0,
             completion_tokens: 0,
             total_tokens: 0
@@ -196,7 +198,7 @@ export class LLMApi {
   private async handleListModels(_req: AuthRequest, res: any): Promise<void> {
     try {
       const servers = this.routerService.getServers();
-      const models = servers
+      const serverModels = servers
         .filter(s => s.type === 'llm')
         .map(s => ({
           id: s.id,
@@ -206,9 +208,20 @@ export class LLMApi {
           capabilities: s.capabilities
         }));
 
+      // Add LLM service models if available
+      const llmModels = this.llmService 
+        ? this.llmService.getAvailableModels().map((m: any) => ({
+            id: m.id,
+            object: 'model',
+            created: Math.floor(Date.now() / 1000),
+            owned_by: m.provider,
+            capabilities: []
+          }))
+        : [];
+
       res.json({
         object: 'list',
-        data: models
+        data: [...serverModels, ...llmModels]
       });
     } catch (error: any) {
       res.status(500).json({

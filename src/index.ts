@@ -10,6 +10,7 @@ import { RouterService } from './services/router.service';
 import { LoadBalancer } from './services/loadbalancer.service';
 import { MCPClient } from './services/mcp-client.service';
 import { MetricsService } from './services/metrics.service';
+import { LLMService } from './services/llm.service';
 import { AuthMiddleware } from './middleware/auth.middleware';
 import { LLMApi } from './api/llm.api';
 import { AdminApi } from './api/admin.api';
@@ -35,7 +36,8 @@ async function bootstrap() {
   const metricsService = new MetricsService();
   const loadBalancer = new LoadBalancer();
   const mcpClient = new MCPClient();
-  const routerService = new RouterService(loadBalancer, mcpClient, metricsService);
+  const llmService = new LLMService();
+  const routerService = new RouterService(loadBalancer, mcpClient, metricsService, llmService);
 
   // Initialize middleware
   const authMiddleware = new AuthMiddleware(authService);
@@ -71,7 +73,7 @@ async function bootstrap() {
   });
 
   // API routes
-  const llmApi = new LLMApi(authMiddleware, routerService);
+  const llmApi = new LLMApi(authMiddleware, routerService, llmService);
   const adminApi = new AdminApi(authMiddleware, routerService, authService);
 
   app.use('/api', llmApi.getRouter());
