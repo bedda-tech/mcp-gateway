@@ -46,7 +46,13 @@ npm install
 docker-compose up -d
 ```
 
-4. Run the gateway:
+4. Create environment configuration:
+```bash
+cp .env.example .env
+# Adjust environment variables as needed
+```
+
+5. Run the gateway:
 ```bash
 npm run dev
 ```
